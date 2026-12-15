@@ -58,7 +58,7 @@ function parseArgs(argv) {
     files: [],
     senderLabel: 'Codex',
     model: '',
-    effort: 'medium',
+    effort: 'high',
     cwd: '',
     newThread: false,
     resetOnly: false,
@@ -131,7 +131,7 @@ try {
     sender: 'codex',
     senderLabel: args.senderLabel,
     model: args.model || undefined,
-    effort: args.effort || 'medium',
+    effort: args.effort || 'high',
     cwd: resolvedCwd,
     newThread: args.newThread,
   });

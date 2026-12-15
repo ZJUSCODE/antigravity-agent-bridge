@@ -40,6 +40,7 @@ import {
   removeUploadedFile,
   renameRoom,
   resetCodexThread,
+  resolveDefaultCodexEffort,
   resolveDefaultCodexModel,
   resolveSafeUploadPath,
   roomEvents,
@@ -288,8 +289,8 @@ export function buildSidecarApp(bridge = new AppServerBridge()) {
     const meta = createNewRoom({
       cwd: data.cwd || null,
       model: data.model || resolveDefaultCodexModel(),
-      effort: data.effort || 'medium',
-      mode: data.mode || 'dual-2',
+      effort: data.effort || resolveDefaultCodexEffort(),
+      mode: data.mode || 'auto',
       approvalPolicy: data.approvalPolicy || 'on-request',
     });
     setActiveRoomForHost(hostId, meta.conversationId);

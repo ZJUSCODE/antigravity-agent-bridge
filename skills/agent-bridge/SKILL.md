@@ -9,7 +9,7 @@ Drive stateful multi-round engineering debates (`rfc`), parallel multi-agent cod
 
 ## 1. Supported Target Agents (`--agent` / `--agents`)
 
-- `codex` — OpenAI Codex (`codex app-server` JSON-RPC v2)
+- `codex` — OpenAI Codex (`codex app-server` JSON-RPC v2; defaults to `gpt-6.3-astra` + `--effort high`)
 - `pi` — Pi Coding Agent (`pi --mode json -p --session-id`)
 - `claude` — Anthropic Claude Code (`claude -p --output-format stream-json`)
 - `gemini` — Google Gemini CLI (`gemini -p --output-format stream-json`)
@@ -26,12 +26,13 @@ node "$HOME/.gemini/config/plugins/codex-bridge/skills/agent-bridge/scripts/talk
 1. **Surface the Sidecar Pill First**: Before Round 1, emit `[Codex 对讲室](sidecar://codex-bridge/codex_room/)` once with a 1-sentence summary of the topic or task being dispatched.
 2. **Single-Agent Stateful Collaboration or Task Dispatch**:
    ```bash
-   # Dispatch implementation & unit tests to Pi or Claude Code or Codex:
+   # Dispatch implementation & unit tests to Codex (defaults to gpt-6.3-astra + high), Pi, or Claude Code:
    node "$HOME/.gemini/config/plugins/codex-bridge/skills/agent-bridge/scripts/talk_agent.mjs" \
-     --agent pi \
+     --agent codex \
      --conv "<Conversation_ID>" \
      --cwd "/path/to/project" \
      --sandbox workspace-write \
+     --model gpt-6.3-astra \
      --effort high \
      --prompt-file "/path/to/task_spec.md"
    ```

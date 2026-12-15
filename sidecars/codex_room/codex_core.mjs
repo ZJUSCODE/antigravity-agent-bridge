@@ -1314,7 +1314,7 @@ function buildFallbackMeta(safeConv) {
     needsForkOnNextTurn: false,
     forkFromSessionId: null,
     model: resolveDefaultCodexModel(),
-    effort: 'medium',
+    effort: resolveDefaultCodexEffort(),
     sandbox: 'workspace-write',
     approvalPolicy: 'on-request',
     mode: 'auto',
@@ -1791,7 +1791,7 @@ export function createNewRoom({ cwd, model, effort, mode, approvalPolicy } = {})
     needsForkOnNextTurn: false,
     forkFromSessionId: null,
     model: model || resolveDefaultCodexModel(),
-    effort: effort || 'medium',
+    effort: effort || resolveDefaultCodexEffort(),
     approvalPolicy: approvalPolicy || 'on-request',
     mode: mode || 'auto',
     cwd: cwd ? normalizeDirPath(cwd) : null,
@@ -2224,7 +2224,7 @@ export function importNativeCodexSession(sessionId, titleHint = '') {
     forkFromSessionId: cleanId,
     cwd: sessionCwd,
     model: sessionModel,
-    effort: dbRow?.effort || 'medium',
+    effort: dbRow?.effort || resolveDefaultCodexEffort(),
     mode: 'direct',
     status: 'idle',
   });
@@ -2260,12 +2260,31 @@ export function switchToProject(hostConvId, projectPath, currentPrefs = {}) {
   const freshMeta = createNewRoom({
     cwd: norm,
     model: currentPrefs.model || resolveDefaultCodexModel(),
-    effort: currentPrefs.effort || 'medium',
-    mode: currentPrefs.mode || 'dual-2',
+    effort: currentPrefs.effort || resolveDefaultCodexEffort(),
+    mode: currentPrefs.mode || 'auto',
     approvalPolicy: currentPrefs.approvalPolicy || 'on-request',
   });
   const roomId = setActiveRoomForHost(hostConvId, freshMeta.conversationId);
   return { action: 'created_project_thread', roomId, snap: getRoomSnapshot(roomId) };
+}
+
+export const DEFAULT_CODEX_MODEL = 'gpt-6.3-astra';
+export const DEFAULT_CODEX_EFFORT = 'high';
+
+function readCachedVisibleCodexSlugs() {
+  const cacheFile = join(getCodexHome(), 'models_cache.json');
+  if (!existsSync(cacheFile)) return null;
+  try {
+    const data = JSON.parse(readFileSync(cacheFile, 'utf-8'));
+    const rawModels = Array.isArray(data) ? data : (data.models || []);
+    const slugs = rawModels
+      .filter((m) => m && m.visibility === 'list' && (m.slug || m.id))
+      .map((m) => String(m.slug || m.id).trim())
+      .filter(Boolean);
+    return slugs.length > 0 ? slugs : null;
+  } catch {
+    return null;
+  }
 }
 
 export function resolveDefaultCodexModel() {
@@ -2286,26 +2305,58 @@ export function resolveDefaultCodexModel() {
     } catch {}
   }
 
-  const cacheFile = join(codexHome, 'models_cache.json');
-  if (existsSync(cacheFile)) {
+  const visibleSlugs = readCachedVisibleCodexSlugs();
+  if (visibleSlugs) {
+    if (visibleSlugs.includes(DEFAULT_CODEX_MODEL)) return DEFAULT_CODEX_MODEL;
+    return visibleSlugs[0];
+  }
+
+  return DEFAULT_CODEX_MODEL;
+}
+
+export function resolveDefaultCodexEffort() {
+  if (process.env.CODEX_DEFAULT_EFFORT && process.env.CODEX_DEFAULT_EFFORT.trim()) {
+    return process.env.CODEX_DEFAULT_EFFORT.trim().toLowerCase();
+  }
+
+  const cfgPath = join(getCodexHome(), 'config.toml');
+  if (existsSync(cfgPath)) {
     try {
-      const data = JSON.parse(readFileSync(cacheFile, 'utf-8'));
-      const rawModels = Array.isArray(data) ? data : (data.models || []);
-      const firstVisible = rawModels.find((m) => m && m.visibility === 'list' && (m.slug || m.id));
-      if (firstVisible) return firstVisible.slug || firstVisible.id;
+      const toml = readFileSync(cfgPath, 'utf-8');
+      const topSection = toml.split(/^\s*\[/m)[0] || '';
+      const match = /^\s*model_reasoning_effort\s*=\s*['"]([^'"]+)['"]/m.exec(topSection);
+      if (match && match[1].trim()) {
+        return match[1].trim().toLowerCase();
+      }
     } catch {}
   }
 
-  return 'auto';
+  return DEFAULT_CODEX_EFFORT;
+}
+
+export function resolveValidCodexModel(preferredModel) {
+  const clean = String(preferredModel || '').trim();
+  if (!clean) return resolveDefaultCodexModel();
+  if (clean === 'auto') return 'auto';
+  const visibleSlugs = readCachedVisibleCodexSlugs();
+  if (visibleSlugs && !visibleSlugs.includes(clean)) {
+    return resolveDefaultCodexModel();
+  }
+  return clean;
 }
 
 export function listCodexModels() {
   const autoOption = {
     slug: 'auto',
     displayName: 'Auto（跟随 Codex 默认）',
-    efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
   };
   const publicFallback = [
+    {
+      slug: 'gpt-6.3-astra',
+      displayName: 'GPT-6.3-Astra',
+      efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
+    },
     autoOption,
     { slug: 'gpt-5.4', displayName: 'GPT-5.4', efforts: ['low', 'medium', 'high', 'xhigh'] },
     { slug: 'gpt-5.3-codex', displayName: 'GPT-5.3 Codex', efforts: ['low', 'medium', 'high', 'xhigh'] },
@@ -2561,7 +2612,7 @@ export function exportRoomMarkdown(convId, { saveToDisk = true } = {}) {
     `# ${meta.title || 'Codex 对话记录'}`,
     '',
     `- **项目目录**: ${meta.cwd || '通用（未指定）'}`,
-    `- **模型与强度**: \`${meta.model || resolveDefaultCodexModel()}\` (${meta.effort || 'medium'})`,
+    `- **模型与强度**: \`${meta.model || resolveDefaultCodexModel()}\` (${meta.effort || resolveDefaultCodexEffort()})`,
     `- **Codex 线程 ID**: \`${meta.codexThreadId || '无'}\``,
     `- **导出时间**: ${new Date().toLocaleString('zh-CN', { hour12: false })}`,
     '',
@@ -2768,9 +2819,9 @@ export async function runCodexTurn({
     if (typeof hbTimer.unref === 'function') hbTimer.unref();
 
     try {
-      const chosenModel = model || prevMeta.model || resolveDefaultCodexModel();
+      const chosenModel = model || (persistPrefs ? resolveValidCodexModel(prevMeta.model) : resolveDefaultCodexModel());
       const explicitModel = chosenModel && chosenModel !== 'auto' ? chosenModel : undefined;
-      const chosenEffort = effort || prevMeta.effort || 'medium';
+      const chosenEffort = effort || (persistPrefs ? prevMeta.effort : '') || resolveDefaultCodexEffort();
       const chosenSandbox = sandbox || prevMeta.sandbox || 'workspace-write';
       const inferredAgyCwd = (!cwd && !prevMeta.cwd)
         ? (queryAntigravityWorkspaceIndex().pathByConvId.get(safeConv) || null)
@@ -2833,10 +2884,10 @@ export async function runCodexTurn({
         steps: [],
       };
 
-      // Always sync `cwd: chosenCwd` so subsequent rounds in the same folder never falsely trigger `cwdChanged`!
+      // Always sync `cwd`, `model`, and `effort` so subsequent rounds & Sidecar UI stay locked onto the active configuration
       const prefPatch = persistPrefs
         ? { model: chosenModel, effort: chosenEffort, sandbox: chosenSandbox, cwd: chosenCwd }
-        : { cwd: chosenCwd };
+        : { model: chosenModel, effort: chosenEffort, cwd: chosenCwd };
 
       const updatedRoomMeta = writeMeta(safeConv, {
         ...prefPatch,
@@ -3716,7 +3767,7 @@ export async function runAntigravityTurn({
   sender = 'codex',
   senderLabel = 'Codex',
   model,
-  effort = 'medium',
+  effort = 'high',
   cwd,
   newThread = false,
   allowPeerRecursion = false,
@@ -3769,7 +3820,7 @@ export async function runAntigravityTurn({
       };
 
       writeMeta(safeConv, {
-        cwd: prevMeta.cwd || chosenCwd,
+        cwd: chosenCwd,
         agyConversationId: agyConvToResume,
         status: 'thinking',
         activeTurn,
@@ -3792,7 +3843,7 @@ export async function runAntigravityTurn({
       const args = [
         '--output-format=json',
         '--disable-slash-commands',
-        `--effort=${effort || 'medium'}`,
+        `--effort=${effort || 'high'}`,
         `--add-dir=${chosenCwd}`,
       ];
       if (matchedAgyProjectId) {

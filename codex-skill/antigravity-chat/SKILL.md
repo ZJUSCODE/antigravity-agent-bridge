@@ -30,7 +30,7 @@ node "$HOME/.codex/skills/antigravity-chat/scripts/talk_antigravity.mjs" \
   --cwd "/path/to/project" \
   --protocol rfc \
   --round 1/2 \
-  --effort medium \
+  --effort high \
   --prompt-file "/path/to/peer_topic.md"
 
 # 携带当前 Git 变更或关键源码快照请 Antigravity 交叉审查代码：

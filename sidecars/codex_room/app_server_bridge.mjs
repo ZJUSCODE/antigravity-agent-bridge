@@ -32,7 +32,9 @@ import {
   releaseRoomTurnLease,
   resolveCanonicalCodexProjectCwd,
   resolveCodexServerProjectViaRpc,
+  resolveDefaultCodexEffort,
   resolveDefaultCodexModel,
+  resolveValidCodexModel,
   sanitizeClientAttachments,
   sanitizeConvId,
   spawnCodexProcessWithRetry,
@@ -535,9 +537,9 @@ export class AppServerBridge {
         return { started: false, cancelled: true, roomId: safeRoom };
       }
 
-      chosenModel = model || prevMeta.model || resolveDefaultCodexModel();
+      chosenModel = model || resolveValidCodexModel(prevMeta.model);
       const explicitModel = chosenModel && chosenModel !== 'auto' ? chosenModel : undefined;
-      chosenEffort = effort || prevMeta.effort || 'medium';
+      chosenEffort = effort || prevMeta.effort || resolveDefaultCodexEffort();
       chosenSandbox = sandbox || prevMeta.sandbox || 'workspace-write';
       chosenApproval = approvalPolicy || prevMeta.approvalPolicy || 'on-request';
       const inferredAgyCwd = (!cwd && !prevMeta.cwd)

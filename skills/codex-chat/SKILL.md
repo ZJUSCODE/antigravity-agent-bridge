@@ -24,13 +24,14 @@ description: 与本地 OpenAI Codex 进行专业多轮工程协商、架构方�
 ## 2. 跨平台标准调用示例（Bash / Zsh / PowerShell 通用正斜杠路径）
 
 ```bash
-# 1) 架构碰撞第 1 轮（默认只读，后续是否进入第 2、3…N 轮由 Antigravity 按收敛情况动态决定）：
+# 1) 架构碰撞第 1 轮（默认只读，默认使用 gpt-6.3-astra + high；后续轮次由 Antigravity 按收敛情况动态决定）：
 node "$HOME/.gemini/config/plugins/codex-bridge/skills/codex-chat/scripts/talk_codex.mjs" \
   --conv "<当前Conversation_ID>" \
   --cwd "<项目根目录>" \
   --protocol rfc \
   --round 1 \
-  --effort medium \
+  --model gpt-6.3-astra \
+  --effort high \
   --prompt-file "<UTF-8议题文件路径>"
 
 # 2) 代码修改后附带实时 Git Diff 或关键源码发起对抗式互审：
@@ -48,6 +49,7 @@ node "$HOME/.gemini/config/plugins/codex-bridge/skills/codex-chat/scripts/talk_c
   --conv "<当前Conversation_ID>" \
   --cwd "<项目根目录>" \
   --sandbox workspace-write \
+  --model gpt-6.3-astra \
   --effort high \
   --prompt-file "<UTF-8执行任务书路径>"
 ```
@@ -64,7 +66,7 @@ node "$HOME/.gemini/config/plugins/codex-bridge/skills/codex-chat/scripts/talk_c
 | `--file <path>` | 附加带行号源码快照进后台协议载荷（可重复传入；审查工作区外文件时必传） |
 | `--prompt <text>` / `--prompt-file <p>` / `--stdin` | 消息输入（长文本推荐 `--prompt-file`） |
 | `--image <path>` | 附加本地截图或架构图（可重复传入） |
-| `--model <slug>` / `--effort <lvl>` | 覆盖模型（省略时自动跟随用户本地 Codex 默认模型）或推理强度（`low` → `ultra`） |
+| `--model <slug>` / `--effort <lvl>` | 模型（省略时默认 `gpt-6.3-astra` / 本地 Codex 配置）与推理强度（省略时默认 `high`，支持 `low` → `ultra` / `persistent`） |
 | `--sandbox <mode>` | `read-only`（省略时默认）或 `workspace-write`（授权落盘修改与执行测试） |
 | `--new-thread` / `--reset` | 开启全新 Codex 上下文线程 / 仅重置当前房间线程绑定 |
 

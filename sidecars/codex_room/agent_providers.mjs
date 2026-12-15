@@ -29,6 +29,7 @@ import {
   queryAntigravityWorkspaceIndex,
   readMeta,
   releaseRoomTurnLease,
+  resolveDefaultCodexEffort,
   resolveDefaultCodexModel,
   roomEvents,
   runCodexTurn,
@@ -59,6 +60,7 @@ export const BUILTIN_AGENT_SPECS = [
     envVar: 'PI_BIN',
     defaultModels: [
       { slug: 'auto', displayName: 'Auto (Pi Default)', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+      { slug: 'openai/gpt-6.3-astra', displayName: 'GPT-6.3-Astra (via Pi)', efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] },
       { slug: 'anthropic/claude-sonnet-4-5', displayName: 'Claude Sonnet 4.5 (via Pi)', efforts: ['low', 'medium', 'high', 'max'] },
       { slug: 'openai/gpt-5.4', displayName: 'GPT-5.4 (via Pi)', efforts: ['low', 'medium', 'high', 'xhigh'] },
       { slug: 'google/gemini-2.5-pro', displayName: 'Gemini 2.5 Pro (via Pi)', efforts: ['low', 'medium', 'high'] },
@@ -799,7 +801,7 @@ export async function runAgentTurn({
   sender = 'antigravity',
   senderLabel,
   model,
-  effort = 'medium',
+  effort,
   sandbox = 'read-only',
   approvalPolicy = 'on-request',
   cwd,
@@ -857,6 +859,7 @@ export async function runAgentTurn({
 
   try {
     const verifiedAtts = sanitizeClientAttachments(safeConv, attachments);
+    const chosenEffort = effort || (persistPrefs ? prevMeta.effort : '') || resolveDefaultCodexEffort();
     const rawText = String(prompt || '').trim();
     const bubbleText = String(displayText || prompt || '').trim();
     if (!rawText && verifiedAtts.length === 0 && imagePaths.length === 0) {
@@ -883,7 +886,7 @@ export async function runAgentTurn({
       text: bubbleText || `已发送 ${verifiedAtts.length} 个附件`,
       attachments: verifiedAtts,
       model: model || 'auto',
-      effort,
+      effort: chosenEffort,
     }, { expectedEpoch: roomEpoch, expectedLeaseId: leaseId, requireExists: true });
 
     let effectivePrompt = rawText || '请分析附带的图片或文件内容。';
@@ -914,7 +917,7 @@ export async function runAgentTurn({
     const cwdChanged = Boolean(prevMeta.cwd && toPathKey(normalizeDirPath(prevMeta.cwd)) !== toPathKey(chosenCwd));
 
     writeMeta(safeConv, {
-      ...(persistPrefs ? { activeAgent: normalizedAgent, effort, cwd: chosenCwd } : { cwd: chosenCwd }),
+      ...(persistPrefs ? { activeAgent: normalizedAgent, effort: chosenEffort, cwd: chosenCwd } : { cwd: chosenCwd }),
       status: 'thinking',
       activeTurn,
       lastError: null,
@@ -928,7 +931,7 @@ export async function runAgentTurn({
       prompt: effectivePrompt,
       imagePaths: allImages,
       model,
-      effort,
+      effort: chosenEffort,
       sandbox,
       approvalPolicy,
       chosenCwd,
@@ -957,7 +960,7 @@ export async function runAgentTurn({
       diff: result.diff || '',
       reasoningSummary: result.reasoningSummary || '',
       model: model && model !== 'auto' ? model : normalizedAgent,
-      effort,
+      effort: chosenEffort,
       durationMs: result.durationMs,
       tokenCount: result.tokenCount,
       steps: result.steps || [],
@@ -1012,7 +1015,7 @@ export async function runCouncilTurn({
   imagePaths = [],
   sender = 'antigravity',
   senderLabel,
-  effort = 'medium',
+  effort,
   sandbox = 'read-only',
   cwd,
   allowPeerRecursion = false,
@@ -1038,6 +1041,7 @@ export async function runCouncilTurn({
   if (typeof hbTimer.unref === 'function') hbTimer.unref();
 
   try {
+    const chosenEffort = effort || resolveDefaultCodexEffort();
     const verifiedAtts = sanitizeClientAttachments(safeConv, attachments);
     const rawText = String(prompt || '').trim();
     const bubbleText = String(displayText || prompt || '').trim();
@@ -1057,7 +1061,7 @@ export async function runCouncilTurn({
       senderLabel: senderLabel || (sender === 'user' ? '你（圆桌广播）' : 'Antigravity（圆桌召集）'),
       text: bubbleText || rawText,
       attachments: verifiedAtts,
-      effort,
+      effort: chosenEffort,
     }, { expectedEpoch: roomEpoch, expectedLeaseId: leaseId, requireExists: true });
 
     const startedAt = Date.now();
@@ -1094,9 +1098,19 @@ export async function runCouncilTurn({
       const spec = catalog.find((c) => c.id === id) || { id, displayName: id };
       try {
         if (id === 'codex') {
-          // Run Codex via lightweight one-shot codex exec --json or app-server inside existing council lease
+          // Run Codex via lightweight one-shot codex exec --json with default model & effort
           const { exe, extraPathDirs } = findCodexBinary();
-          const codexArgs = ['exec', '--json', '--skip-git-repo-check', '-s', effectiveSandbox, '-C', chosenCwd, rawText];
+          const codexModel = resolveDefaultCodexModel();
+          const codexArgs = [
+            'exec',
+            '--json',
+            '--skip-git-repo-check',
+            ...(codexModel && codexModel !== 'auto' ? ['-m', codexModel] : []),
+            ...(chosenEffort ? ['-c', `model_reasoning_effort="${chosenEffort}"`] : []),
+            '-s', effectiveSandbox,
+            '-C', chosenCwd,
+            rawText,
+          ];
           const childEnv = { ...process.env, AGY_CODEX_PEER_CALL: '1' };
           delete childEnv.NODE_OPTIONS;
           const pathSep = process.platform === 'win32' ? ';' : ':';
@@ -1138,7 +1152,8 @@ export async function runCouncilTurn({
             sender: 'codex',
             senderLabel: 'OpenAI Codex',
             text: codexOut.reply,
-            effort,
+            model: codexModel,
+            effort: chosenEffort,
             durationMs: codexOut.durationMs,
           }, { expectedEpoch: roomEpoch, requireExists: true });
           return { agentId: id, ok: true, reply: codexOut.reply, durationMs: codexOut.durationMs };
@@ -1151,7 +1166,7 @@ export async function runCouncilTurn({
           prompt: rawText,
           imagePaths: imagePaths.filter((p) => p && existsSync(p)),
           model: 'auto',
-          effort,
+          effort: chosenEffort,
           sandbox: effectiveSandbox,
           approvalPolicy: 'never',
           chosenCwd,
@@ -1169,7 +1184,7 @@ export async function runCouncilTurn({
           senderLabel: spec.displayName,
           text: out.reply,
           reasoningSummary: out.reasoningSummary || '',
-          effort,
+          effort: chosenEffort,
           durationMs: out.durationMs,
           tokenCount: out.tokenCount,
           steps: out.steps || [],

@@ -5,10 +5,11 @@
   const EFFORT_META = {
     low: { label: 'Low', desc: '极速响应，适合轻量问答' },
     medium: { label: 'Medium', desc: '均衡速度与推理深度' },
-    high: { label: 'High', desc: '深度架构与代码推演' },
+    high: { label: 'High', desc: '深度架构与代码推演（默认）' },
     xhigh: { label: 'XHigh', desc: '高强度复杂问题攻坚' },
     max: { label: 'Max', desc: '极限长链条推演' },
     ultra: { label: 'Ultra', desc: '最高算力终极思考' },
+    persistent: { label: 'Persistent', desc: '长程持久自治攻坚' },
   };
 
   const APPROVAL_OPTIONS = [
@@ -653,8 +654,8 @@
   function renderEffortMenu() {
     const models = activeModelsList();
     const curModelObj = models.find((m) => m.slug === state.meta?.model) || models[0];
-    const efforts = curModelObj?.efforts || ['low', 'medium', 'high', 'xhigh', 'max'];
-    const curEffort = state.meta?.effort || 'medium';
+    const efforts = curModelObj?.efforts || ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+    const curEffort = state.meta?.effort || 'high';
 
     $('effort-list').innerHTML = efforts.map((ef) => {
       const info = EFFORT_META[ef] || { label: ef, desc: '' };
@@ -716,8 +717,8 @@
     const res = await apiPost('/api/projects/switch', {
       conversationId: hostConvId(),
       path: targetPath,
-      model: state.meta?.model || state.models[0]?.slug || 'auto',
-      effort: state.meta?.effort || 'medium',
+      model: state.meta?.model || state.models[0]?.slug || 'gpt-6.3-astra',
+      effort: state.meta?.effort || 'high',
       mode: normalizeCollaborationMode(state.meta?.mode),
       approvalPolicy: state.meta?.approvalPolicy || 'on-request',
     });
@@ -1103,8 +1104,8 @@
     const res = await apiPost('/api/threads/create', {
       conversationId: hostConvId(),
       cwd: targetCwd,
-      model: state.meta?.model || state.models[0]?.slug || 'auto',
-      effort: state.meta?.effort || 'medium',
+      model: state.meta?.model || state.models[0]?.slug || 'gpt-6.3-astra',
+      effort: state.meta?.effort || 'high',
       mode: normalizeCollaborationMode(state.meta?.mode),
       approvalPolicy: state.meta?.approvalPolicy || 'on-request',
     });
@@ -1475,7 +1476,7 @@
       ? foundModel.displayName
       : (meta.model && meta.model !== 'auto' ? meta.model : (models[0]?.displayName || 'Auto'));
 
-    const efInfo = EFFORT_META[meta.effort] || { label: meta.effort || 'Medium' };
+    const efInfo = EFFORT_META[meta.effort] || { label: meta.effort || 'High' };
     $('effort-label').textContent = efInfo.label;
 
     const apprInfo = APPROVAL_OPTIONS.find((a) => a.id === meta.approvalPolicy) || APPROVAL_OPTIONS[0];
@@ -1791,8 +1792,8 @@
       hostId: hostConvId(),
       roomId: pinnedRoomId,
       activeAgent: state.meta.activeAgent || 'codex',
-      model: state.meta.model || activeModelsList()[0]?.slug || 'auto',
-      effort: state.meta.effort || 'medium',
+      model: state.meta.model || activeModelsList()[0]?.slug || 'gpt-6.3-astra',
+      effort: state.meta.effort || 'high',
       approvalPolicy: state.meta.approvalPolicy || 'on-request',
       cwd: state.meta.cwd || null,
       mode: normalizeCollaborationMode(state.meta.mode),

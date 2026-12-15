@@ -573,13 +573,15 @@ describe('codex-bridge enterprise core & bridge suite', () => {
     );
   });
 
-  it('auto-resolves default Codex model across config.toml, models_cache.json, and universal auto fallback', () => {
-    // 1. Fresh codex-home with neither config.toml nor models_cache.json -> 'auto'
-    assert.equal(core.resolveDefaultCodexModel(), 'auto');
+  it('auto-resolves default Codex model & effort across config.toml, models_cache.json, and gpt-6.3-astra High fallback', () => {
+    // 1. Fresh codex-home with neither config.toml nor models_cache.json -> 'gpt-6.3-astra' + 'high'
+    assert.equal(core.resolveDefaultCodexModel(), 'gpt-6.3-astra');
+    assert.equal(core.resolveDefaultCodexEffort(), 'high');
     const fallbackList = core.listCodexModels();
+    assert.equal(fallbackList[0]?.slug, 'gpt-6.3-astra');
     assert.ok(fallbackList.some((m) => m.slug === 'auto'));
 
-    // 2. models_cache.json present -> picks user's #1 visible model
+    // 2. models_cache.json without gpt-6.3-astra -> picks user's #1 visible model; with gpt-6.3-astra -> picks gpt-6.3-astra
     writeFileSync(
       join(fakeCodexHome, 'models_cache.json'),
       JSON.stringify({
@@ -591,13 +593,35 @@ describe('codex-bridge enterprise core & bridge suite', () => {
     );
     assert.equal(core.resolveDefaultCodexModel(), 'gpt-5.4-codex-test');
 
-    // 3. Explicit top-level model in config.toml takes priority over models_cache.json
+    writeFileSync(
+      join(fakeCodexHome, 'models_cache.json'),
+      JSON.stringify({
+        models: [
+          { slug: 'gpt-5.4-codex-test', display_name: 'GPT-5.4 Codex Test', visibility: 'list', supported_reasoning_levels: ['low', 'medium', 'high'] },
+          { slug: 'gpt-6.3-astra', display_name: 'GPT-6.3-Astra', visibility: 'list', supported_reasoning_levels: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'] },
+        ],
+      }),
+      'utf-8'
+    );
+    assert.equal(core.resolveDefaultCodexModel(), 'gpt-6.3-astra');
+
+    // 3. Explicit top-level model & model_reasoning_effort in config.toml take priority over models_cache.json
     writeFileSync(
       join(fakeCodexHome, 'config.toml'),
-      'model = "o3-pro-custom"\n\n[projects."/tmp/demo"]\ntrust_level = "trusted"\n',
+      'model = "o3-pro-custom"\nmodel_reasoning_effort = "xhigh"\n\n[projects."/tmp/demo"]\ntrust_level = "trusted"\n',
       'utf-8'
     );
     assert.equal(core.resolveDefaultCodexModel(), 'o3-pro-custom');
+    assert.equal(core.resolveDefaultCodexEffort(), 'xhigh');
+
+    // Restore default gpt-6.3-astra + high for subsequent tests
+    writeFileSync(
+      join(fakeCodexHome, 'config.toml'),
+      'model = "gpt-6.3-astra"\nmodel_reasoning_effort = "high"\n',
+      'utf-8'
+    );
+    assert.equal(core.resolveDefaultCodexModel(), 'gpt-6.3-astra');
+    assert.equal(core.resolveDefaultCodexEffort(), 'high');
   });
 
   it('streams Pi JSONL and Claude stream-json protocols and persists multi-agent session IDs', async () => {
@@ -814,6 +838,7 @@ describe('codex-bridge enterprise core & bridge suite', () => {
         `    send({ jsonrpc: '2.0', id: msg.id, result: {} });`,
         `  } else if (msg.method === 'turn/start') {`,
         `    const tid = msg.params.threadId;`,
+        `    appendFileSync(logPath, JSON.stringify({ method: 'turn/start', threadId: tid, model: msg.params?.model, effort: msg.params?.effort }) + '\\n');`,
         `    send({ jsonrpc: '2.0', id: msg.id, result: { turn: { id: 'turn_1' } } });`,
         `    send({ jsonrpc: '2.0', method: 'turn/started', params: { threadId: tid, turn: { id: 'turn_1' } } });`,
         `    send({ jsonrpc: '2.0', method: 'item/completed', params: { threadId: tid, turnId: 'turn_1', item: { id: 'm1', type: 'agentMessage', text: 'Ack on ' + tid + ' [PEER_STATUS: CONVERGED]' } } });`,
@@ -887,9 +912,12 @@ describe('codex-bridge enterprise core & bridge suite', () => {
       const starts = rpcEvents.filter((e) => e.method === 'thread/start');
       const resumes = rpcEvents.filter((e) => e.method === 'thread/resume');
       const names = rpcEvents.filter((e) => e.method === 'thread/name/set');
+      const turns = rpcEvents.filter((e) => e.method === 'turn/start');
 
       assert.equal(starts.length, 2, 'only 2 threads started total across 5 turns in 2 folders');
       assert.equal(resumes.length, 3, '3 turns resumed existing threads');
+      assert.equal(turns.length, 5, '5 turns executed');
+      assert.ok(turns.every((t) => t.model === 'gpt-6.3-astra' && t.effort === 'high'), 'every Codex turn defaults to gpt-6.3-astra High');
       assert.equal(names.find((e) => e.threadId === r1ProjA.codexThreadId)?.name, '[双AI] RFC 议题：自研多店铺归因方案选型');
       assert.equal(names.find((e) => e.threadId === r1ProjB.codexThreadId)?.name, '[双AI] RFC 议题：接入企业数据平台 EDP 边界确认');
     } finally {
